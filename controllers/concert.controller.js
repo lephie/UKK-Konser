@@ -242,7 +242,7 @@ export const cancelConcert = async (req, res) =>{
             });
             for (const o of pending ) await cancelOrder(o.id);
 
-            await Ticket.update({ status: 'cancelled' }, {where: { concert_id: concert.id, status: 'unused'} });
+            // await Ticket.update({ status: 'cancelled' }, {where: { concert_id: concert.id, status: 'unused'} });
 
             const buyers = await OrderTicket.findAll({
                 where: {concert_id: concert.id, status: 'paid'},

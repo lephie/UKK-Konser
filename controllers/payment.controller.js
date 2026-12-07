@@ -2,6 +2,7 @@ import OrderTicket from "../models/order-ticket.models.js";
 import { applyPaymentResult } from "../services/order.service.js";
 import { createSnapTransaction, getTransactionStatus, redirectUrl, verifySignature } from "../services/payment.service.js";
 import { error, success } from "../utils/response.js";
+import { applyRefundNotification } from "../services/refund.service.js";
 
 
 export const pay = async (req, res) =>{
@@ -87,9 +88,26 @@ export const checkStatus = async (req, res) => {
 export const notification = async (req, res) => {
     try {
         const body = req.body ?? {};
-        if(!verifySignature(body)) return error(res, 'Invalid signature', 403);
-        return res.status(200).json({status: 'ok'});
+
+        if (!verifySignature(body)) {
+            return error(res, "Invalid signature", 403);
+        }
+
+        // Refund notifications contain a refunds array.
+        if (Array.isArray(body.refunds)) {
+            await applyRefundNotification(body);
+            return res.status(200).json({ status: "ok" });
+        }
+
+        // Keep your existing payment notification handling.
+        const result = await applyPaymentResult(body);
+
+        return res.status(200).json({
+            status: "ok",
+            result
+        });
     } catch (err) {
-        return error(res, 'Webhook processing failed', 500);
+        console.error("[Midtrans notification]", err);
+        return error(res, "Webhook processing failed", 500);
     }
 };

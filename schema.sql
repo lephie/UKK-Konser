@@ -13,6 +13,45 @@ create table users (
     updated_at datetime default current_timestamp on update current_timestamp
 );
 
+-- new refund table
+CREATE TABLE refund (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    order_id INT NOT NULL,
+    source ENUM('customer', 'organizer') NOT NULL,
+    requested_by INT NOT NULL,
+    approved_by INT NULL,
+    refund_key VARCHAR(100) NOT NULL UNIQUE,
+    amount DECIMAL(12,2) NOT NULL,
+    reason VARCHAR(255) NOT NULL,
+    status ENUM('requested','approved','processing','succeeded','failed','rejected') NOT NULL DEFAULT 'requested',
+	midtrans_refund_id VARCHAR(100) NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    processed_at DATETIME NULL,
+    bank_confirmed_at DATETIME NULL,
+    
+    FOREIGN KEY (order_id)
+        REFERENCES order_ticket(id),
+    FOREIGN KEY (requested_by)
+        REFERENCES users(id),
+    FOREIGN KEY (approved_by)
+        REFERENCES users(id)
+);
+
+CREATE TABLE refund_ticket (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    refund_id INT NOT NULL,
+    ticket_id INT NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+
+    FOREIGN KEY (refund_id)
+        REFERENCES refund(id),
+
+    FOREIGN KEY (ticket_id)
+        REFERENCES ticket(id),
+
+    UNIQUE (ticket_id)
+);
+
 create table concert (
     id int primary key auto_increment,
     title varchar(200) not null,

@@ -27,7 +27,7 @@ const User = sequelize.define('User', {
   },
   password: {
     type: DataTypes.STRING(100),
-    allowNull: false
+    allowNull: true
   },
   phone: {
     type: DataTypes.STRING(20),

@@ -6,6 +6,8 @@ import OrderDetail from "./order-detail.models.js";
 import Notification from "./notification.models.js";
 import User from "./users.models.js";
 import Concert from "./concert.models.js";
+import Refund from "./refund.models.js";
+import RefundTicket from "./refund-ticket.models.js";
 
 
 // user
@@ -29,6 +31,7 @@ TicketTier.hasMany(Ticket,       { foreignKey: 'ticket_tier_id', as: 'tickets' }
 OrderTicket.belongsTo(User,      { foreignKey: 'user_id',    as: 'user' });
 OrderTicket.belongsTo(Concert,   { foreignKey: 'concert_id', as: 'concert' });
 OrderTicket.hasMany(OrderDetail, { foreignKey: 'order_id',   as: 'details' });
+OrderTicket.hasMany(Refund,       { foreignKey: "order_id", as: "refunds"}); // refund new
 
 // order detail
 OrderDetail.belongsTo(OrderTicket, { foreignKey: 'order_id',        as: 'order' });
@@ -41,9 +44,20 @@ Ticket.belongsTo(User,        { foreignKey: 'user_id',         as: 'owner' });
 Ticket.belongsTo(User,        { foreignKey: 'checked_in_by',   as: 'checkedInBy' });
 Ticket.belongsTo(Concert,     { foreignKey: 'concert_id',      as: 'concert' });
 Ticket.belongsTo(TicketTier,  { foreignKey: 'ticket_tier_id',  as: 'tier' });
+Ticket.hasOne(RefundTicket,     { foreignKey: "ticket_id", as: "refundAllocation" });
 
 // notification
 Notification.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+
+// refund new
+Refund.belongsTo(OrderTicket,   { foreignKey: "order_id", as: "order" });
+Refund.belongsTo(User,          { foreignKey: "requested_by", as: "requester" });
+Refund.belongsTo(User,          { foreignKey: "reviewed_by", as: "reviewer" });
+Refund.hasMany(RefundTicket,    { foreignKey: "refund_id", as: "items" });
+
+RefundTicket.belongsTo(Refund,  { foreignKey: "refund_id", as: "refund" });
+RefundTicket.belongsTo(Ticket,  { foreignKey: "ticket_id", as: "ticket" });
 
 export {
   sequelize,
@@ -53,7 +67,9 @@ export {
   OrderTicket,
   OrderDetail,
   Ticket,
-  Notification
+  Notification,
+  Refund,
+  RefundTicket
 };
 
 export default {
@@ -64,5 +80,7 @@ export default {
   OrderTicket,
   OrderDetail,
   Ticket,
-  Notification
+  Notification,
+  Refund,
+  RefundTicket
 };

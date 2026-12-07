@@ -2,7 +2,7 @@ import { User } from '../models/index.js';
 import authService from '../services/auth.service.js';
 import {success, error} from '../utils/response.js';
 import { isEmail, missingFields } from '../utils/validate.js';
-import {verifyGoogleIdToken,findOrCreateGoogleUser,} from '../services/googleAuth.service.js';
+import {verifyGoogleIdToken, findOrCreateGoogleUser,} from '../services/googleAuth.service.js';
 
 export const register = async (req , res) => {
     try {
@@ -138,33 +138,29 @@ export const updateAvatar = async (req, res) => {
     }
 };
 
-async function googleAuth(req, res, next) {
-  try {
-    // Support both { idToken } and { credential } (in case web sends Google's `credential` field)
-    const idToken = req.body.idToken || req.body.credential;
+export const googleAuth = async (req, res) => {
+    try {
+        const body = req.body ?? {};
+        const idToken = body.idToken || body.credential;
+        if (!idToken) return error(res, 'Missing fields: idToken', 400);
 
-    const googleProfile = await verifyGoogleIdToken(idToken);
-    const result = await findOrCreateGoogleUser(
-      googleProfile,
-      userModel,
-      (user) => generateToken({ id: user.id, email: user.email, role: user.role })
-    );
+        const profile = await verifyGoogleIdToken(String(idToken));
+        const user = await findOrCreateGoogleUser(profile);
 
-    return res.status(200).json({
-      success: true,
-      message: "Google authentication successful",
-      data: result, // { token, user }
-    });
-  } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json({
-        success: false,
-        message: error.message,
-      });
+        if (!user.is_active) return error(res, 'Account deactivated', 403);
+
+        const token = authService.generateToken({ id: user.id, role: user.role });
+
+        // same shape as /login, plus email and phone
+        return success(res, {
+            token, id: user.id, role: user.role, name: user.name,
+            email: user.email, phone: user.phone
+        }, 'Login successful');
+    } catch (err) {
+        return error(res, err.message, err.status || 500);
     }
-    return next(error);
-  }
-}
+};
+
 
 
 export default {register, login, getMe, logout, changePassword, updateProfile, updateAvatar, googleAuth }

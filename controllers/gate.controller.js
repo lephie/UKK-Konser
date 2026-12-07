@@ -22,6 +22,14 @@ export const scanTicket = async (req, res) => {
 
         if(ticket.status === 'cancelled' || ticket.concert.status === 'cancelled') return error(res, 'This event was cancelled', 400)
         
+        if (ticket.status === "refund_pending") {
+            return error(res, "This ticket is currently being refunded", 409);
+        }
+
+        if (ticket.status === "refunded") {
+            return error(res, "This ticket has been refunded", 409);
+        }
+
         if(ticket.status === 'used'){
             return res.status(409).json({
                 status: 'error',
@@ -49,7 +57,7 @@ export const scanTicket = async (req, res) => {
     }
 }
 
-export const getCheckinCount = async (res, req) => {
+export const getCheckinCount = async (req, res) => {
    try {
        const concert = await findOwnedConcert(req.params.id, req.user.id);
               if(!concert) return error(res, 'Concert not found', 404);

@@ -41,3 +41,25 @@ INSERT INTO concert (title, description, venue, location, date, banner_url, stat
 ('Langit Senja Music Festival', 'Festival musik multi-genre menjelang senja bersama puluhan penampil.', 'Lapangan Gasibu', 'Bandung', '2026-11-22 15:00:00', 'https://images.unsplash.com/photo-1506157786151-b8491531f063?w=800', 'cancelled', @eo, NOW());
 
 package : multer for image saved in folder
+
+
+bikin status baru buat refund nanti
+ALTER TABLE order_ticket
+MODIFY status ENUM(
+    'pending',
+    'paid',
+    'cancelled',
+    'expired',
+    'refund_pending',
+    'refunded'
+) NOT NULL DEFAULT 'pending';
+
+
+ALTER TABLE ticket
+MODIFY status ENUM(
+    'unused',
+    'used',
+    'cancelled',
+    'refund_pending',
+    'refunded'
+) NOT NULL DEFAULT 'unused';

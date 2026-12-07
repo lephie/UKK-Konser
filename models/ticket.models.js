@@ -28,8 +28,9 @@ const Ticket = sequelize.define('Ticket', {
     allowNull: true
   },
   status: {
-    type: DataTypes.ENUM('used', 'unused', 'cancelled'),
-    allowNull: true
+    type: DataTypes.ENUM( "used", "unused", "cancelled", "refund_pending", "refunded" ),
+    allowNull: false,
+    defaultValue: "unused"
   },
   check_in_at: {
     type: DataTypes.DATE,
@@ -37,7 +38,7 @@ const Ticket = sequelize.define('Ticket', {
   },
   checked_in_by: {
     type: DataTypes.INTEGER,
-    allowNull: false  // this is the gate staff user id
+    allowNull: true  // this is the gate staff user id
   }
 }, {
   tableName: 'ticket',

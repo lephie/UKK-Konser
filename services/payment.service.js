@@ -83,8 +83,15 @@ export const cancelTransactions = (paymentRef) => core.transaction.cancel(paymen
 export const snapRedirectUrl = (token) =>
     `${isProduction ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com'}/snap/v2/vtweb/${token}`;
 
+export const refundTransaction = async ({ paymentRef, refundKey, amount, reason }) => {
+    return core.transaction.refund(paymentRef, {
+        refund_key: refundKey,
+        amount: Math.round(Number(amount)),
+        reason
+    });
+};
 
 export default {
     mapTransactionState, redirectUrl, getTransactionStatus,
-    verifySignature, cancelTransactions, createSnapTransaction, snapRedirectUrl
+    verifySignature, cancelTransactions, createSnapTransaction, snapRedirectUrl, refundTransaction
 }

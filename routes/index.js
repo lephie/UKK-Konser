@@ -7,6 +7,7 @@ import paymentRoutes, { webhookRoutes } from './payment.routes.js';
 import ticketRoutes from './ticket.routes.js';
 import gateRoutes from './gate.routes.js';
 import notificationRoutes from './notification.routes.js';
+import refundRoutes from './refund.routes.js'
 import express from 'express';
 
 
@@ -22,5 +23,6 @@ router.use('/payment', webhookRoutes); // Midtrans webhook
 router.use('/tickets', ticketRoutes);
 router.use('/gate', gateRoutes);
 router.use('/notifications', notificationRoutes);
+router.use("/", refundRoutes);
 
 export default router

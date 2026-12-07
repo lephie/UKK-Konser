@@ -33,7 +33,7 @@ const OrderTicket = sequelize.define('OrderTicket', {
   },
   payment_ref: {
   type: DataTypes.STRING(200),
-  allawNull: true
+  allowNull: true
   },
   expires_at: {
     type: DataTypes.DATE,

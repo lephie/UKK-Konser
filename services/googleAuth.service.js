@@ -1,89 +1,70 @@
 import { OAuth2Client } from "google-auth-library";
+import HttpError from "../utils/HttpError.js";
 
-const allowedClientIds = [
-  process.env.GOOGLE_CLIENT_ID,
-  ...(process.env.GOOGLE_MOBILE_CLIENT_IDS || "")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean),
-].filter(Boolean);
+const allowedClientIds = () =>
+    (process.env.GOOGLE_CLIENT_ID || '').split(',').map((id) => id.trim()).filter(Boolean);
 
-const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const client = new OAuth2Client();
 
-async function verifyGoogleIdToken(idToken) {
-  if (!idToken) {
-    const err = new Error("Google idToken is required");
-    err.statusCode = 400;
-    throw err;
-  }
+export const verifyGoogleIdToken = async (idToken) => {
+   const audience = allowedClientIds();
 
-  const ticket = await client.verifyIdToken({
-    idToken,
-    audience: allowedClientIds,
-  });
+   if(!audience.length) throw new HttpError(500, 'GOOGLE_CLIENT_ID is missing on server side');
 
-  const payload = ticket.getPayload();
-  if (!payload || !payload.sub || !payload.email) {
-    const err = new Error("Invalid Google token payload");
-    err.statusCode = 401;
-    throw err;
-  }
+   let payload ;
+   try {
+        const ticket = await client.verifyIdToken({ idToken, audience });
+        payload = ticket.getPayload();
+   } catch (err) {
+    console.log('Google token error: ', err.message);
+    throw new HttpError(401, 'Invalid or expired Google token')
+   }
 
-  if (payload.email_verified === false) {
-    const err = new Error("Google email is not verified");
-    err.statusCode = 401;
-    throw err;
-  }
+   if(!payload?.sub || !payload.email || payload.email_verified !== true) {
+        throw new HttpError(401, 'Google account email is not verified');
+   }
 
-  return {
-    googleId: payload.sub,
-    email: payload.email.toLowerCase(),
-    name: payload.name || payload.email.split("@")[0],
-    avatarUrl: payload.picture || null,
-  };
+   const email = payload.email.toLowerCase();
+    return {
+        googleId: payload.sub,
+        email,
+        authoritative: email.endsWith('@gmail.com') || Boolean(payload.hd),
+        name: String(payload.name || email.split('@')[0]).slice(0, 100),
+        avatarUrl: payload.picture && payload.picture.length <= 500 ? payload.picture : null
+    };
 }
 
-/**
- * Finds or creates a user using your existing model/DB layer.
- * Replace `userModel` methods below with your actual `models/` queries.
- */
-async function findOrCreateGoogleUser(googleProfile, userModel, signJwt) {
-  const { googleId, email, name, avatarUrl } = googleProfile;
 
-  // 1. Check by google_id first
-  let user = await userModel.findByGoogleId(googleId);
+export const findOrCreateGoogleUser = async ({ googleId, email, authoritative, name, avatarUrl }) => {
+    // 1. already used Google before
+    const linked = await User.findOne({ where: { google_id: googleId } });
+    if (linked) return linked;
 
-  // 2. Otherwise check by unique email to link an existing account
-  if (!user) {
-    user = await userModel.findByEmail(email);
-    if (user) {
-      user = await userModel.linkGoogleAccount(user.id, {
-        googleId,
-        avatarUrl: user.avatar_url || avatarUrl,
-      });
+    // 2. same email already registered -> link it
+    const existing = await User.findOne({ where: { email } });
+    if (existing) {
+        if (!authoritative || existing.google_id) {
+            throw new HttpError(409, 'Email already registered, please login with your password');
+        }
+        const values = { google_id: googleId, avatar_url: existing.avatar_url || avatarUrl };
+
+        // /register never verifies email, so whoever set this password may not own the address.
+        // Remove it for buyer accounts. EO / superadmin accounts are made by the admin, so keep theirs.
+        if (existing.role === 'user') {
+            values.password = null;
+            values.auth_provider = 'google';
+        }
+        return existing.update(values);
     }
-  }
 
   // 3. Otherwise create a new buyer account with role = 'user'
-  if (!user) {
-    user = await userModel.create({
-      name,
-      email,
-      password: null,
-      google_id: googleId,
-      avatar_url: avatarUrl,
-      auth_provider: "google",
-      role: "user",
-    });
-  }
-
-  const token = signJwt(user);
-
-  // Strip sensitive fields before returning
-  const { password, ...safeUser } = user;
-  return { token, user: safeUser };
+    return User.create({
+        name,
+        email,
+        password: null,
+        google_id: googleId,
+        auth_provider: 'google',
+        avatar_url: avatarUrl,
+        role: 'user'
+    })
 }
-
-export default {
-  verifyGoogleIdToken,
-  findOrCreateGoogleUser,}
