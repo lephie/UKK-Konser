@@ -6,7 +6,7 @@ import { getPagination, paginated } from '../utils/pagination.js';
 const ticketInclude = [
     { model: Concert, as: 'concert', attributes: ['id', 'title', 'date', 'venue', 'location', 'banner_url', 'status'] },
     { model: TicketTier, as: 'tier', attributes: ['id', 'name'] },
-    { model: OrderDetail, as: 'detail', attributes: ['id', 'order_id'] }
+    { model: OrderDetail, as: 'detail', attributes: ['id', 'order_id', 'unit_price', 'subtotal'] }
 ];
 
 // GET /tickets?status=unused|used|cancelled &concert_id=   ("My Tickets")

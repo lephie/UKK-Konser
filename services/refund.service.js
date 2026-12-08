@@ -3,7 +3,7 @@ import { Op } from "sequelize";
 import { sequelize, OrderTicket, OrderDetail, Ticket, Refund, RefundTicket, Concert
 } from "../models/index.js";
 
-import { refundTransaction } from "./payment.service.js";
+import { refundTransaction, getTransactionStatus } from "./payment.service.js";
 
 const money = (value) => Math.round(Number(value));
 
@@ -266,5 +266,38 @@ export const applyRefundNotification = async (payload) => {
                 }
             );
         });
+    }
+};
+
+/**
+ * Checks Midtrans for pending refunds belonging to an order.
+ */
+export const syncPendingRefundsForOrder = async (orderId) => {
+    try {
+        const order = await OrderTicket.findByPk(orderId, {
+            attributes: ["id", "payment_ref"]
+        });
+
+        if (!order?.payment_ref) return;
+
+        const pendingRefunds = await Refund.count({
+            where: {
+                order_id: orderId,
+                status: "processing"
+            }
+        });
+
+        if (!pendingRefunds) return;
+
+        // Ask Midtrans for the latest status of the original payment.
+        const midtransResult = await getTransactionStatus(order.payment_ref);
+
+        // Only marks refunds successful when the matching refund_key
+        // has a bank_confirmed_at timestamp.
+        await applyRefundNotification(midtransResult);
+
+    } catch (err) {
+        // A temporary Midtrans/API failure should not hide refund history.
+        console.error("[Refund status sync]", err.message);
     }
 };

@@ -1,7 +1,6 @@
 import { Op } from "sequelize";
 import { Refund, RefundTicket, OrderDetail, Ticket, OrderTicket, Concert} from "../models/index.js";
-
-import { createRefund, sendRefundToMidtrans, getCustomerRefunds } from "../services/refund.service.js";
+import { createRefund, sendRefundToMidtrans, getCustomerRefunds, syncPendingRefundsForOrder } from "../services/refund.service.js";
 import { success, error } from "../utils/response.js";
 
 const getOwnedOrder = async (orderId, userId) => {
@@ -9,6 +8,8 @@ const getOwnedOrder = async (orderId, userId) => {
         where: { id: orderId, user_id: userId }
     });
 };
+
+
 
 // CUSTOMER: submit refund request
 export const requestRefund = async (req, res) => {
@@ -38,13 +39,18 @@ export const requestRefund = async (req, res) => {
 };
 
 // CUSTOMER: view refund history
+// CUSTOMER: view refund history + synchronize Midtrans status
 export const getMyRefunds = async (req, res) => {
     try {
         const order = await getOwnedOrder(req.params.id, req.user.id);
 
         if (!order) return error(res, "Order not found", 404);
 
+        // Reconcile with Midtrans before returning the latest records.
+        await syncPendingRefundsForOrder(order.id);
+
         const refunds = await getCustomerRefunds(order.id);
+
         return success(res, refunds, "Refund history fetched");
     } catch (err) {
         return error(res, err.message, 500);

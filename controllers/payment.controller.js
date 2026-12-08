@@ -92,7 +92,7 @@ export const notification = async (req, res) => {
         if (!verifySignature(body)) {
             return error(res, "Invalid signature", 403);
         }
-
+        console.log("[MIDTRANS WEBHOOK]", JSON.stringify(body, null, 2));
         // Refund notifications contain a refunds array.
         if (Array.isArray(body.refunds)) {
             await applyRefundNotification(body);
