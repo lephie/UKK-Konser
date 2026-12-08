@@ -1,10 +1,10 @@
 import { Op, fn, col } from 'sequelize';
-import { User, Concert, TicketTier, OrderTicket, Ticket } from '../models/index.js';
+import { User, Concert, TicketTier, OrderTicket, OrderDetail, Ticket, Refund } from '../models/index.js';
 import authService from '../services/auth.service.js';
 import { success, error } from '../utils/response.js';
 import { getPagination, paginated } from '../utils/pagination.js';
 import { isEmail, missingFields } from '../utils/validate.js';
-import { presentConcert } from '../services/concert.service.js';
+import { presentConcert, presentTier } from '../services/concert.service.js';
 
 
 export const getAllUser = async (req, res) => {
@@ -30,6 +30,205 @@ export const getAllUser = async (req, res) => {
         return error(res, err.message, 500);
     }
 };
+
+
+export const getAdminConcertReport = async (req, res) => {
+    try {
+        const concert = await Concert.findByPk(req.params.id, {
+            include: [
+                {
+                    model: User,
+                    as: 'organizer',
+                    attributes: ['id', 'name', 'email']
+                }
+            ]
+        });
+
+        if (!concert) {
+            return error(res, 'Concert not found', 404);
+        }
+
+        const concertId = concert.id;
+
+        const [
+            tiers,
+            ticketCounts,
+            paid,
+            tierRevenue,
+            refundStats
+        ] = await Promise.all([
+            TicketTier.findAll({
+                where: { concert_id: concertId },
+                order: [['id', 'ASC']]
+            }),
+
+            Ticket.findAll({
+                attributes: [
+                    'ticket_tier_id',
+                    'status',
+                    [fn('COUNT', col('Ticket.id')), 'total']
+                ],
+                where: { concert_id: concertId },
+                group: ['ticket_tier_id', 'status'],
+                raw: true
+            }),
+
+            OrderTicket.findOne({
+                attributes: [
+                    [fn('COUNT', col('OrderTicket.id')), 'paid_orders'],
+                    [
+                        fn('COALESCE', fn('SUM', col('total_price')), 0),
+                        'gross_revenue'
+                    ]
+                ],
+                where: {
+                    concert_id: concertId,
+                    status: 'paid'
+                },
+                raw: true
+            }),
+
+            OrderDetail.findAll({
+                attributes: [
+                    'ticket_tier_id',
+                    [
+                        fn('COALESCE', fn('SUM', col('OrderDetail.subtotal')), 0),
+                        'revenue'
+                    ]
+                ],
+                include: [{
+                    model: OrderTicket,
+                    as: 'order',
+                    attributes: [],
+                    where: {
+                        concert_id: concertId,
+                        status: 'paid'
+                    }
+                }],
+                group: ['OrderDetail.ticket_tier_id'],
+                raw: true
+            }),
+
+            Refund.findAll({
+                attributes: [
+                    'status',
+                    [fn('COUNT', col('Refund.id')), 'count'],
+                    [
+                        fn('COALESCE', fn('SUM', col('Refund.amount')), 0),
+                        'amount'
+                    ]
+                ],
+                include: [{
+                    model: OrderTicket,
+                    as: 'order',
+                    attributes: [],
+                    where: { concert_id: concertId },
+                    required: true
+                }],
+                group: ['Refund.status'],
+                raw: true
+            })
+        ]);
+
+        const perTier = tiers.map((tier) => {
+            const counts = {
+                unused: 0,
+                used: 0,
+                cancelled: 0,
+                refund_pending: 0,
+                refunded: 0
+            };
+
+            ticketCounts
+                .filter((item) => Number(item.ticket_tier_id) === tier.id)
+                .forEach((item) => {
+                    counts[item.status] = Number(item.total);
+                });
+
+            const presented = presentTier(tier);
+
+            return {
+                tier_id: tier.id,
+                name: tier.name,
+                price: Number(tier.price || 0),
+                quota: Number(tier.quota || 0),
+                held_or_sold: Number(tier.sold || 0),
+                available: presented.available,
+
+                tickets_issued: counts.unused + counts.used,
+                checked_in: counts.used,
+                not_checked_in: counts.unused,
+
+                cancelled: counts.cancelled,
+                refund_pending: counts.refund_pending,
+                refunded: counts.refunded,
+
+                revenue: Number(
+                    tierRevenue.find(
+                        (item) => Number(item.ticket_tier_id) === tier.id
+                    )?.revenue || 0
+                )
+            };
+        });
+
+        const refunds = {
+            requested: { count: 0, amount: 0 },
+            processing: { count: 0, amount: 0 },
+            succeeded: { count: 0, amount: 0 },
+            failed: { count: 0, amount: 0 },
+            rejected: { count: 0, amount: 0 }
+        };
+
+        refundStats.forEach((item) => {
+            refunds[item.status] = {
+                count: Number(item.count),
+                amount: Number(item.amount)
+            };
+        });
+
+        const grossRevenue = Number(paid?.gross_revenue || 0);
+        const refundedAmount = refunds.succeeded.amount;
+        const netRevenue = grossRevenue - refundedAmount;
+
+        const ticketsIssued = perTier.reduce(
+            (sum, tier) => sum + tier.tickets_issued,
+            0
+        );
+
+        const checkedIn = perTier.reduce(
+            (sum, tier) => sum + tier.checked_in,
+            0
+        );
+
+        return success(res, {
+            concert: concert.toJSON(),
+
+            summary: {
+                paid_orders: Number(paid?.paid_orders || 0),
+                gross_revenue: grossRevenue,
+                refunded_amount: refundedAmount,
+                net_revenue: netRevenue,
+                tickets_issued: ticketsIssued,
+                checked_in: checkedIn,
+                not_checked_in: ticketsIssued - checkedIn,
+                refunded_tickets: perTier.reduce(
+                    (sum, tier) => sum + tier.refunded, 0
+                ),
+                refund_pending_tickets: perTier.reduce(
+                    (sum, tier) => sum + tier.refund_pending, 0
+                )
+            },
+
+            refunds,
+            tiers: perTier
+        }, 'Admin concert report fetched');
+
+    } catch (err) {
+        console.error('ADMIN CONCERT REPORT ERROR:', err);
+        return error(res, err.message, 500);
+    }
+};
+
 
 
 // activate/deactive
