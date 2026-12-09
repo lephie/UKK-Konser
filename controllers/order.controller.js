@@ -1,6 +1,6 @@
 import { Op } from "sequelize";
 import config from '../config/env.js';
-import { sequelize, Concert, TicketTier, OrderTicket, OrderDetail } from "../models/index.js";
+import { sequelize, Concert, TicketTier, OrderTicket, OrderDetail, ConcertSettlement } from "../models/index.js";
 import { toPositiveInt } from "../utils/validate.js";
 import {success, error} from '../utils/response.js';
 import HttpError from "../utils/HttpError.js";
@@ -47,12 +47,15 @@ export const createOrder = async (req, res) => {
         }
 
         const created = await sequelize.transaction(async (t) => {
-            const concert = await Concert.findByPk(concertId, {transaction: t});
+            const concert = await Concert.findByPk(concertId, { transaction: t, lock: t.LOCK.UPDATE });
             if(!concert || concert.status !== 'published') throw new HttpError(404, 'Concert not found or not on sale');
             if(new Date(concert.date) <= new Date()) throw new HttpError(400, 'This concert already started or finished');
 
-            const now = new Date();
+            const settlement = await ConcertSettlement.findOne({ where: { concert_id: concertId }, transaction: t });
 
+            if (settlement) { throw new HttpError( 400, 'This concert has finished and ticket sales are closed' ); }
+            
+            const now = new Date();
             const openOrders = await OrderTicket.count({
                 where: {user_id: req.user.id, status: 'pending', expires_at: {[Op.gt]: now}},
                 transaction: t

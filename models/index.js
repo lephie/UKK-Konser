@@ -8,6 +8,7 @@ import User from "./users.models.js";
 import Concert from "./concert.models.js";
 import Refund from "./refund.models.js";
 import RefundTicket from "./refund-ticket.models.js";
+import ConcertSettlement from "./settlement.models.js";
 
 
 // user
@@ -15,12 +16,14 @@ User.hasMany(Concert,      { foreignKey: 'created_by', as: 'concerts' });
 User.hasMany(OrderTicket,  { foreignKey: 'user_id',    as: 'orders' });
 User.hasMany(Ticket,       { foreignKey: 'user_id',    as: 'tickets' });
 User.hasMany(Notification, { foreignKey: 'user_id',    as: 'notifications' });
+User.hasMany(ConcertSettlement, {foreignKey: "eo_id", as: "settlements"})
 
 // concert
 Concert.belongsTo(User,     { foreignKey: 'created_by', as: 'organizer' });
 Concert.hasMany(TicketTier, { foreignKey: 'concert_id', as: 'tiers' });
 Concert.hasMany(OrderTicket,{ foreignKey: 'concert_id', as: 'orders' });
 Concert.hasMany(Ticket,     { foreignKey: 'concert_id', as: 'tickets' });
+Concert.hasOne(ConcertSettlement, {foreignKey: "concert_id", as: 'settlement'})
 
 // ticket tier
 TicketTier.belongsTo(Concert,    { foreignKey: 'concert_id',     as: 'concert' });
@@ -59,6 +62,11 @@ Refund.hasMany(RefundTicket,    { foreignKey: "refund_id", as: "items" });
 RefundTicket.belongsTo(Refund,  { foreignKey: "refund_id", as: "refund" });
 RefundTicket.belongsTo(Ticket,  { foreignKey: "ticket_id", as: "ticket" });
 
+// new concert settlement
+ConcertSettlement.belongsTo(Concert, {foreignKey: "concert_id", as: "concert"})
+ConcertSettlement.belongsTo(User,    {foreignKey: "eo_id", as: "organizer"})
+ConcertSettlement.belongsTo(User,    {foreignKey: "approved_by", as: "approver"})
+
 export {
   sequelize,
   User,
@@ -69,7 +77,8 @@ export {
   Ticket,
   Notification,
   Refund,
-  RefundTicket
+  RefundTicket,
+  ConcertSettlement
 };
 
 export default {
@@ -82,5 +91,6 @@ export default {
   Ticket,
   Notification,
   Refund,
-  RefundTicket
+  RefundTicket,
+  ConcertSettlement
 };

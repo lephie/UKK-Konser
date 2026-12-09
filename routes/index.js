@@ -7,7 +7,8 @@ import paymentRoutes, { webhookRoutes } from './payment.routes.js';
 import ticketRoutes from './ticket.routes.js';
 import gateRoutes from './gate.routes.js';
 import notificationRoutes from './notification.routes.js';
-import refundRoutes from './refund.routes.js'
+import refundRoutes from './refund.routes.js';
+import settlementRoutes from './settlement.routes.js';
 import express from 'express';
 
 
@@ -24,5 +25,6 @@ router.use('/tickets', ticketRoutes);
 router.use('/gate', gateRoutes);
 router.use('/notifications', notificationRoutes);
 router.use("/", refundRoutes);
+router.use("/", settlementRoutes);
 
 export default router

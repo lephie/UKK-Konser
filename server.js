@@ -2,6 +2,7 @@ import config from './config/env.js';
 import app from './app.js';
 import { sequelize } from './models/index.js';
 import { startOrderExpiryJob } from './jobs/orderExpiry.job.js';
+import { startSettlementJob } from './jobs/settlement.job.js';
 
 const start = async () => {
     try {
@@ -13,6 +14,7 @@ const start = async () => {
         });
 
         startOrderExpiryJob()
+        startSettlementJob()
     } catch (err) {
         console.error('Unable to start the server:', err.message);
         process.exit(1);
