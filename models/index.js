@@ -10,7 +10,7 @@ import Refund from "./refund.models.js";
 import RefundTicket from "./refund-ticket.models.js";
 import ConcertSettlement from "./settlement.models.js";
 import EOApplication from './eo-applications.models.js';
-import eoApproved from "../middleware/eoApproved.js";
+import ConcertIncident from "./concert-incident.models.js";
 
 
 // user
@@ -80,6 +80,32 @@ EOApplication.belongsTo(User, {
     as: 'organizer'
 });
 
+// new concert incident
+Concert.hasMany(ConcertIncident, {
+    foreignKey: "concert_id",
+    as: "incidents"
+});
+
+ConcertIncident.belongsTo(Concert, {
+    foreignKey: "concert_id",
+    as: "concert"
+});
+
+ConcertIncident.belongsTo(User, {
+    foreignKey: "initiated_by",
+    as: "initiator"
+});
+
+Refund.belongsTo(ConcertIncident, {
+    foreignKey: "incident_id",
+    as: "incident"
+});
+
+ConcertIncident.hasMany(Refund, {
+    foreignKey: "incident_id",
+    as: "refunds"
+});
+
 export {
   sequelize,
   User,
@@ -92,7 +118,8 @@ export {
   Refund,
   RefundTicket,
   ConcertSettlement,
-  EOApplication
+  EOApplication,
+  ConcertIncident
 };
 
 export default {
@@ -107,5 +134,6 @@ export default {
   Refund,
   RefundTicket,
   ConcertSettlement,
-  EOApplication
+  EOApplication,
+  ConcertIncident
 };

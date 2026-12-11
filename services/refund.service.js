@@ -13,13 +13,16 @@ const money = (value) => Math.round(Number(value));
  * Customer request: status = requested
  * Organizer refund: status = processing
  */
+
 export const createRefund = async ({
     orderId,
     ticketIds,
     userId,
     source,
     reason,
-    initialStatus = "requested"
+    initialStatus = "requested",
+    refundPercentage = 100,
+    incidentId = null
 }) => {
     if (!Array.isArray(ticketIds) || ticketIds.length === 0) {
         throw new Error("Select at least one ticket");
@@ -34,7 +37,32 @@ export const createRefund = async ({
         throw new Error("Invalid or duplicate ticket IDs");
     }
 
+    const percentage = Number(refundPercentage);
+
+    if (
+        !Number.isFinite(percentage) ||
+        percentage <= 0 ||
+        percentage > 100
+    ) {
+        throw new Error("Refund percentage must be between 0 and 100");
+    }
+
+    if (!["customer", "organizer"].includes(source)) {
+        throw new Error("Invalid refund source");
+    }
+
+    if (
+        !["requested", "processing"].includes(initialStatus)
+    ) {
+        throw new Error("Invalid initial refund status");
+    }
+
+    if (!reason || !String(reason).trim()) {
+        throw new Error("Refund reason is required");
+    }
+
     return sequelize.transaction(async (t) => {
+        // Lock the order to prevent concurrent refund operations.
         const order = await OrderTicket.findByPk(orderId, {
             transaction: t,
             lock: t.LOCK.UPDATE
@@ -44,6 +72,24 @@ export const createRefund = async ({
             throw new Error("Only paid orders can be refunded");
         }
 
+        // Prevent duplicate refunds for the same incident and order.
+        if (incidentId !== null) {
+            const existing = await Refund.findOne({
+                where: {
+                    incident_id: incidentId,
+                    order_id: orderId
+                },
+                transaction: t
+            });
+
+            if (existing) {
+                throw new Error(
+                    "Refund already exists for this incident and order"
+                );
+            }
+        }
+
+        // Fetch and lock the selected tickets.
         const tickets = await Ticket.findAll({
             where: {
                 id: { [Op.in]: uniqueIds },
@@ -61,9 +107,12 @@ export const createRefund = async ({
         });
 
         if (tickets.length !== uniqueIds.length) {
-            throw new Error("Some tickets do not belong to this order");
+            throw new Error(
+                "Some tickets do not belong to this order"
+            );
         }
 
+        // A ticket cannot be refunded twice.
         for (const ticket of tickets) {
             if (ticket.status !== "unused") {
                 throw new Error(
@@ -72,30 +121,56 @@ export const createRefund = async ({
             }
         }
 
-        const amount = tickets.reduce(
-            (total, ticket) => total + money(ticket.detail.unit_price),
+        // Calculate the refund allocation for each ticket.
+        const allocations = tickets.map(ticket => {
+            const ticketPrice = Math.round(
+                Number(ticket.detail.unit_price)
+            );
+
+            const refundAmount = Math.round(
+                ticketPrice * percentage / 100
+            );
+
+            return {
+                ticket,
+                amount: refundAmount
+            };
+        });
+
+        const amount = allocations.reduce(
+            (total, item) => total + item.amount,
             0
         );
 
+        // OVO and ShopeePay do not support partial refunds
+        // through the existing Midtrans integration.
         const noPartialRefund = ["ovo", "shopeepay"];
+
+        const isPartialOrderRefund =
+            amount < Math.round(Number(order.total_price));
 
         if (
             noPartialRefund.includes(
                 String(order.payment_method || "").toLowerCase()
             ) &&
-            amount < money(order.total_price)
+            isPartialOrderRefund
         ) {
             throw new Error(
-                "This payment method does not support partial refunds. Select all tickets from this order."
+                "This payment method does not support partial refunds."
             );
         }
 
-        if (amount <= 0 || amount > money(order.total_price)) {
+        if (
+            amount <= 0 ||
+            amount > Math.round(Number(order.total_price))
+        ) {
             throw new Error("Invalid refund amount");
         }
 
+        // Create the refund record.
         const refund = await Refund.create({
             order_id: order.id,
+            incident_id: incidentId,
             source,
             requested_by: userId,
             amount,
@@ -104,19 +179,24 @@ export const createRefund = async ({
             status: initialStatus
         }, { transaction: t });
 
+        // Save the amount allocated to each ticket.
         await RefundTicket.bulkCreate(
-            tickets.map(ticket => ({
+            allocations.map(({ ticket, amount }) => ({
                 refund_id: refund.id,
                 ticket_id: ticket.id,
-                amount: money(ticket.detail.unit_price)
+                amount
             })),
             { transaction: t }
         );
 
+        // Reserve the tickets while the refund is processing.
         await Ticket.update(
             { status: "refund_pending" },
             {
-                where: { id: { [Op.in]: uniqueIds }, status: "unused" },
+                where: {
+                    id: { [Op.in]: uniqueIds },
+                    status: "unused"
+                },
                 transaction: t
             }
         );
@@ -124,6 +204,7 @@ export const createRefund = async ({
         return refund;
     });
 };
+
 
 /**
  * Sends an approved refund to Midtrans.

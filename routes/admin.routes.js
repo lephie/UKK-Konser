@@ -8,6 +8,7 @@ import {
     approveEOApplication,
     rejectEOApplication
 } from '../controllers/eoApplications.controller.js';
+import { resolveConcertIncident } from "../controllers/concertIncident.controller.js";
 
 
 const router = express.Router()
@@ -42,5 +43,10 @@ router.delete('/concert/:id', removeConcert);
 router.get('/concert/:id/report', getAdminConcertReport)
 
 router.get('/orders', getAllOrders);
+
+router.post(
+    '/concert/:id/resolve',
+    resolveConcertIncident
+);
 
 export default router

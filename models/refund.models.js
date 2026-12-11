@@ -62,7 +62,15 @@ const Refund = sequelize.define("Refund", {
     bank_confirmed_at: {
         type: DataTypes.DATE,
         allowNull: true
-    }
+    },
+    incident_id: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        references: {
+            model: "concert_incident",
+            key: "id"
+        }
+    },
 }, {
     tableName: "refund",
     timestamps: true,
