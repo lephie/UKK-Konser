@@ -9,6 +9,8 @@ import Concert from "./concert.models.js";
 import Refund from "./refund.models.js";
 import RefundTicket from "./refund-ticket.models.js";
 import ConcertSettlement from "./settlement.models.js";
+import EOApplication from './eo-applications.models.js';
+import eoApproved from "../middleware/eoApproved.js";
 
 
 // user
@@ -67,6 +69,17 @@ ConcertSettlement.belongsTo(Concert, {foreignKey: "concert_id", as: "concert"})
 ConcertSettlement.belongsTo(User,    {foreignKey: "eo_id", as: "organizer"})
 ConcertSettlement.belongsTo(User,    {foreignKey: "approved_by", as: "approver"})
 
+// new eo app
+EOApplication.belongsTo(User, {
+    foreignKey: 'reviewed_by',
+    as: 'reviewer'
+});
+
+EOApplication.belongsTo(User, {
+    foreignKey: 'user_id',
+    as: 'organizer'
+});
+
 export {
   sequelize,
   User,
@@ -78,7 +91,8 @@ export {
   Notification,
   Refund,
   RefundTicket,
-  ConcertSettlement
+  ConcertSettlement,
+  EOApplication
 };
 
 export default {
@@ -92,5 +106,6 @@ export default {
   Notification,
   Refund,
   RefundTicket,
-  ConcertSettlement
+  ConcertSettlement,
+  EOApplication
 };

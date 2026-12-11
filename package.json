@@ -10,6 +10,7 @@
     "midtrans-client": "^1.4.3",
     "multer": "^2.5.0",
     "mysql2": "^3.23.2",
+    "nodemailer": "^10.6.6",
     "qrcode": "^1.5.4",
     "sequelize": "^6.37.8"
   },
