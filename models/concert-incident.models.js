@@ -40,8 +40,8 @@ const ConcertIncident = sequelize.define("ConcertIncident", {
     },
     refund_percentage: {
         type: DataTypes.DECIMAL(5, 2),
-        allowNull: false,
-        defaultValue: 0
+        allowNull: true,
+        defaultValue: null
     },
     previous_date: {
         type: DataTypes.DATE,

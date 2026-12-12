@@ -114,7 +114,11 @@ export const createRefund = async ({
 
         // A ticket cannot be refunded twice.
         for (const ticket of tickets) {
-            if (ticket.status !== "unused") {
+            const allowedStatuses = incidentId
+                ? ["unused", "used"]
+                : ["unused"];
+
+            if (!allowedStatuses.includes(ticket.status)) {
                 throw new Error(
                     `Ticket ${ticket.id} is not eligible for a refund`
                 );
@@ -184,7 +188,8 @@ export const createRefund = async ({
             allocations.map(({ ticket, amount }) => ({
                 refund_id: refund.id,
                 ticket_id: ticket.id,
-                amount
+                amount,
+                previous_ticket_status: ticket.status
             })),
             { transaction: t }
         );
@@ -263,16 +268,20 @@ export const sendRefundToMidtrans = async (refundId, reviewerId = null) => {
                     transaction: t
                 });
 
-                await Ticket.update(
-                    { status: "unused" },
-                    {
-                        where: {
-                            id: allocations.map(x => x.ticket_id),
-                            status: "refund_pending"
+                for (const allocation of allocations) {
+                    await Ticket.update(
+                        {
+                            status: allocation.previous_ticket_status || "unused"
                         },
-                        transaction: t
-                    }
-                );
+                        {
+                            where: {
+                                id: allocation.ticket_id,
+                                status: "refund_pending"
+                            },
+                            transaction: t
+                        }
+                    );
+                }
             });
         }
 
@@ -332,7 +341,7 @@ export const applyRefundNotification = async (payload) => {
 
             const allocations = await RefundTicket.findAll({
                 where: { refund_id: refund.id },
-                attributes: ["ticket_id"],
+                attributes: ["ticket_id", "previous_ticket_status"],
                 transaction: t
             });
 

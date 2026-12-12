@@ -1,5 +1,6 @@
-
+import { notifyMany } from "../services/notification.service.js";
 import { Op } from "sequelize";
+import { findOwnedConcert } from "../services/concert.service.js";
 
 import {
     sequelize,
@@ -167,6 +168,12 @@ export const resolveConcertIncident = async (req, res) => {
             attributes: ["id"]
         });
 
+        await notifyMany(
+            orders.map(order => order.user_id),
+            "Concert Cancelled",
+            `The concert has been cancelled. Reason: ${String(reason).trim()}. Your ticket refund is being processed.`
+        );
+
         const results = [];
 
         for (const order of orders) {
@@ -174,7 +181,9 @@ export const resolveConcertIncident = async (req, res) => {
                 const tickets = await Ticket.findAll({
                     where: {
                         concert_id: concertId,
-                        status: "unused"
+                        status: {
+                            [Op.in]: ["unused", "used"]
+                        }
                     },
                     include: [{
                         model: OrderDetail,
@@ -250,5 +259,95 @@ export const resolveConcertIncident = async (req, res) => {
             : 400;
 
         return error(res, err.message, status);
+    }
+};
+
+export const getMyConcertIncident = async (req, res) => {
+    try {
+        // Make sure this concert belongs to the logged-in EO.
+        const concert = await findOwnedConcert(
+            req.params.id,
+            req.user.id
+        );
+
+        if (!concert) {
+            return error(res, "Concert not found", 404);
+        }
+
+        const incident = await ConcertIncident.findOne({
+            where: {
+                concert_id: concert.id
+            },
+            include: [{
+                model: Refund,
+                as: "refunds",
+                attributes: [
+                    "id",
+                    "order_id",
+                    "amount",
+                    "status",
+                    "failure_reason",
+                    "created_at"
+                ]
+            }],
+            order: [["id", "DESC"]]
+        });
+
+        return success(
+            res,
+            { incident },
+            "Concert incident fetched"
+        );
+
+    } catch (err) {
+        console.error("[EO concert incident]", err);
+        return error(res, err.message, 500);
+    }
+};
+
+// EO: view incident details and refund progress for their own concert
+export const getOrganizerConcertIncident = async (req, res) => {
+    try {
+        const concert = await Concert.findOne({
+            where: {
+                id: req.params.id,
+                created_by: req.user.id
+            },
+            attributes: ["id", "title"]
+        });
+
+        if (!concert) {
+            return error(res, "Concert not found", 404);
+        }
+
+        const incident = await ConcertIncident.findOne({
+            where: {
+                concert_id: concert.id
+            },
+            include: [{
+                model: Refund,
+                as: "refunds",
+                attributes: [
+                    "id",
+                    "order_id",
+                    "amount",
+                    "status",
+                    "failure_reason",
+                    "created_at",
+                    "processed_at",
+                    "bank_confirmed_at"
+                ]
+            }],
+            order: [["created_at", "DESC"]]
+        });
+
+        return success(
+            res,
+            { incident },
+            "Concert incident details fetched"
+        );
+    } catch (err) {
+        console.error("[EO concert incident]", err);
+        return error(res, err.message, 500);
     }
 };

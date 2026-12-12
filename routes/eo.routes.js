@@ -7,6 +7,11 @@ import { cancelConcert, createConcert, deleteConcert, getMyConcert, getMyConcert
 import { createTier, deleteTier, getTiers, updateTier } from "../controllers/ticketTier.controller.js";
 import express from 'express';
 import { uploadLayout } from "../middleware/upload.js";
+import {
+    resolveConcertIncident,
+    getOrganizerConcertIncident
+} from "../controllers/concertIncident.controller.js";
+import { getMyConcertIncident } from "../controllers/concertIncident.controller.js";
 
 
 const router = express.Router()
@@ -40,4 +45,13 @@ router.get('/concerts/:id/orders', getConcertOrder);
 router.get('/concerts/:id/attendees', getAttendees);
 router.get('/concerts/:id/report', getConcertReport);
 
+router.get(
+    '/concerts/:id/incident',
+    getOrganizerConcertIncident
+);
+
+router.get(
+    "/concerts/:id/incident",
+    getMyConcertIncident
+);
 export default router

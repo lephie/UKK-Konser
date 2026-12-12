@@ -19,7 +19,11 @@ const RefundTicket = sequelize.define("RefundTicket", {
     amount: {
         type: DataTypes.DECIMAL(12, 2),
         allowNull: false
-    }
+    },
+    previous_ticket_status: {
+        type: DataTypes.ENUM("unused", "used"),
+        allowNull: true
+    },
 }, {
     tableName: "refund_ticket",
     timestamps: false
